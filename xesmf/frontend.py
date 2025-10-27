@@ -164,7 +164,7 @@ def ds_to_ESMFlocstream(ds):
     if hasattr(lon, 'dims'):
         dim_names = lon.dims
     else:
-        dim_names = None
+        pass
     lon, lat = np.asarray(lon), np.asarray(lat)
 
     if len(lon.shape) > 1:
@@ -173,8 +173,6 @@ def ds_to_ESMFlocstream(ds):
         raise ValueError('lat can only be 1d')
 
     assert lon.shape == lat.shape
-
-    locstream = LocStream.from_xarray(lon, lat)
 
     return locstream, (1,) + lon.shape, dim_names
 
