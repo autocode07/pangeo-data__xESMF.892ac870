@@ -162,9 +162,6 @@ def grid_global(d_lon, d_lat, cf=False, lon1=180):
 
     lon0 = lon1 - 360
 
-    if cf:
-        return cf_grid_2d(lon0, lon1, d_lon, -90, 90, d_lat)
-
     return grid_2d(lon0, lon1, d_lon, -90, 90, d_lat)
 
 
