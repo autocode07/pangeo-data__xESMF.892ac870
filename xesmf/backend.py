@@ -183,7 +183,7 @@ class LocStream(ESMF.LocStream):
 
     def get_shape(self):
         """Return LocStream shape."""
-        return (self.size, 1)
+        return (self.size,)
 
 
 def add_corner(grid, lon_b, lat_b):
