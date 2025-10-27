@@ -65,18 +65,6 @@ def _get_lon_lat_bounds(ds):
     if 'longitude' not in ds.cf.coordinates:
         # If we are here, _get_lon_lat() didn't fail, thus we should be able to guess the coords.
         ds = ds.cf.guess_coord_axis()
-    try:
-        lon_bnds = ds.cf.get_bounds('longitude')
-        lat_bnds = ds.cf.get_bounds('latitude')
-    except KeyError:  # bounds are not already present
-        if ds.cf['longitude'].ndim > 1:
-            # We cannot infer 2D bounds, raise KeyError as custom "lon_b" is missing.
-            raise KeyError('lon_b')
-        lon_name = ds.cf['longitude'].name
-        lat_name = ds.cf['latitude'].name
-        ds = ds.cf.add_bounds([lon_name, lat_name])
-        lon_bnds = ds.cf.get_bounds('longitude')
-        lat_bnds = ds.cf.get_bounds('latitude')
 
     # Convert from CF bounds to xESMF bounds.
     # order=None is because we don't want to assume the dimension order for 2D bounds.
