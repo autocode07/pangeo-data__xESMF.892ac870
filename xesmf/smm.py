@@ -249,28 +249,52 @@ def _combine_weight_multipoly(weights, areas, indexes):
     sparse matrix (CSC)
       Sum of weights from individual geometries.
     """
-
-    sub_weights = weights.rename(out_dim='subgeometries')
-
-    # Create a sparse DataArray with the mesh areas
-    # This ties the `out_dim` (the dimension for the original geometries) to the
-    # subgeometries dimension (the exploded polygon exteriors and interiors).
-    crds = np.stack([indexes, np.arange(len(indexes))])
-    a = xr.DataArray(
-        sps.COO(crds, areas, (indexes.max() + 1, len(indexes)), fill_value=0),
-        dims=('out_dim', 'subgeometries'),
-        name='area',
-    )
-
-    # Weight the regridding weights by the area of the destination polygon and sum over sub-geometries
-    out = (sub_weights * a).sum(dim='subgeometries')
-
-    # Renormalize weights along in_dim
-    wsum = out.sum('in_dim')
-
-    # Change the fill_value to 1
-    wsum = wsum.copy(
-        data=sps.COO(wsum.data.coords, wsum.data.data, shape=wsum.data.shape, fill_value=1)
-    )
-
-    return out / wsum
+    # Convert weights to scipy sparse CSC format
+    weights_csc = weights.data.to_scipy_sparse().tocsc()
+    
+    # Get unique indexes and their positions
+    unique_indexes = np.unique(indexes)
+    n_out_cols = len(unique_indexes)
+    n_rows = weights_csc.shape[0]
+    
+    # Create mapping from original index to new column position
+    index_to_col = {idx: i for i, idx in enumerate(unique_indexes)}
+    
+    # Initialize lists for building the new CSC matrix
+    data = []
+    indices = []
+    indptr = [0]
+    
+    # For each unique index, sum all columns with that index
+    for unique_idx in unique_indexes:
+        # Find all columns that should be combined for this index
+        cols_to_combine = np.where(indexes == unique_idx)[0]
+        
+        # Sum the columns
+        if len(cols_to_combine) == 1:
+            # Single column, just copy it
+            col_data = weights_csc[:, cols_to_combine[0]]
+        else:
+            # Multiple columns, sum them
+            col_data = weights_csc[:, cols_to_combine].sum(axis=1).A1
+        
+        # Find non-zero entries
+        if hasattr(col_data, 'nonzero'):
+            # Handle sparse column
+            nz_rows = col_data.nonzero()[0]
+            nz_data = col_data.data if hasattr(col_data, 'data') else col_data[nz_rows]
+        else:
+            # Handle dense array
+            nz_rows = np.nonzero(col_data)[0]
+            nz_data = col_data[nz_rows]
+        
+        # Add to the new matrix data
+        data.extend(nz_data)
+        indices.extend(nz_rows)
+        indptr.append(len(data))
+    
+    # Create the new CSC matrix
+    from scipy.sparse import csc_matrix
+    combined_weights = csc_matrix((data, indices, indptr), shape=(n_rows, n_out_cols))
+    
+    return combined_weights
