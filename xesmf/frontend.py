@@ -176,7 +176,7 @@ def ds_to_ESMFlocstream(ds):
 
     locstream = LocStream.from_xarray(lon, lat)
 
-    return locstream, (1,) + lon.shape, dim_names
+    return locstream, lon.shape + (1,), dim_names
 
 
 def polys_to_ESMFmesh(polys):
