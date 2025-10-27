@@ -549,9 +549,13 @@ class BaseRegridder(object):
 
     def regrid_dataarray(self, dr_in, keep_attrs=False, skipna=False, na_thres=1.0):
         """See __call__()."""
-
+    
+        # get input horizontal dimensions and temporary output dimension names
         input_horiz_dims, temp_horiz_dims = self._parse_xrinput(dr_in)
+
         kwargs = dict(skipna=skipna, na_thres=na_thres)
+
+        # Apply the regridding using xr.apply_ufunc
         dr_out = xr.apply_ufunc(
             self.regrid_array,
             dr_in,
@@ -563,6 +567,7 @@ class BaseRegridder(object):
             keep_attrs=keep_attrs,
         )
 
+        # Format the output with proper coordinates and dimension names
         return self._format_xroutput(dr_out, temp_horiz_dims)
 
     def regrid_dataset(self, ds_in, keep_attrs=False, skipna=False, na_thres=1.0):
