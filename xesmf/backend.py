@@ -103,9 +103,9 @@ class Grid(ESMF.Grid):
         staggerloc = ESMF.StaggerLoc.CENTER  # actually just integer 0
 
         if periodic:
-            num_peri_dims = 1
-        else:
             num_peri_dims = None
+        else:
+            num_peri_dims = 1
 
         # ESMPy documentation claims that if staggerloc and coord_sys are None,
         # they will be set to default values (CENTER and SPH_DEG).
