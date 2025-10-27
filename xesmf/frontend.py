@@ -375,19 +375,9 @@ class BaseRegridder(object):
 
     def _get_default_filename(self):
         # e.g. bilinear_400x600_300x400.nc
-        filename = '{0}_{1}x{2}_{3}x{4}'.format(
-            self.method,
-            self.shape_in[0],
-            self.shape_in[1],
-            self.shape_out[0],
-            self.shape_out[1],
+        filename = '{0}_{1}x{2}_{3}x{4}.nc'.format(
+            self.method, self.shape_in[0], self.shape_in[1], self.shape_out[0], self.shape_out[1]
         )
-
-        if self.periodic:
-            filename += '_peri.nc'
-        else:
-            filename += '.nc'
-
         return filename
 
     def _compute_weights(self):
