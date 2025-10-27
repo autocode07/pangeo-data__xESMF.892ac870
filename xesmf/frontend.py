@@ -1081,11 +1081,20 @@ class SpatialAverager(BaseRegridder):
     def __repr__(self):
         info = (
             'xESMF SpatialAverager \n'
+            'Regridding algorithm:       {} \n'
             'Weight filename:            {} \n'
             'Reuse pre-computed weights? {} \n'
             'Input grid shape:           {} \n'
-            'Output list length:         {} \n'.format(
-                self.filename, self.reuse_weights, self.shape_in, self.n_out
+            'Number of polygons:         {} \n'
+            'Ignore holes in polygons?   {} \n'
+            'Geometry dimension name:    {}'.format(
+                self.method,
+                self.filename,
+                self.reuse_weights,
+                self.shape_in,
+                len(self.polys),
+                self.ignore_holes,
+                self.geom_dim_name,
             )
         )
 
