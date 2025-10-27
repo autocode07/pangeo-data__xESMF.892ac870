@@ -666,16 +666,9 @@ class BaseRegridder(object):
 
 
 class Regridder(BaseRegridder):
-    def __init__(
-        self,
-        ds_in,
-        ds_out,
-        method,
-        locstream_in=False,
-        locstream_out=False,
-        periodic=False,
-        **kwargs,
-    ):
+
+    def __init__(self, ds_in, ds_out, method, locstream_in=False,
+        locstream_out=False, periodic=False, **kwargs):
         """
         Make xESMF regridder
 
@@ -766,97 +759,91 @@ class Regridder(BaseRegridder):
         -------
         regridder : xESMF regridder object
         """
-        methods_avail_ls_in = ['nearest_s2d', 'nearest_d2s']
-        methods_avail_ls_out = ['bilinear', 'patch'] + methods_avail_ls_in
-
-        if locstream_in and method not in methods_avail_ls_in:
-            raise ValueError(
-                f'locstream input is only available for method in {methods_avail_ls_in}'
-            )
-        if locstream_out and method not in methods_avail_ls_out:
-            raise ValueError(
-                f'locstream output is only available for method in {methods_avail_ls_out}'
-            )
-
-        # record basic switches
-        if method in ['conservative', 'conservative_normed']:
-            need_bounds = True
-            periodic = False  # bound shape will not be N+1 for periodic grid
-        else:
-            need_bounds = False
-
-        # Ensure we have Datasets and not DataArrays.
+        # Convert DataArrays to Datasets
         if isinstance(ds_in, xr.DataArray):
             ds_in = ds_in._to_temp_dataset()
         if isinstance(ds_out, xr.DataArray):
             ds_out = ds_out._to_temp_dataset()
 
-        # construct ESMF grid, with some shape checking
+        # Conservative regridding requires bounds
+        need_bounds = method in ['conservative', 'conservative_normed']
+        
+        # Conservative regridding does not support periodicity
+        if need_bounds:
+            periodic = False
+
+        # Convert input grid
         if locstream_in:
-            grid_in, shape_in, input_dims = ds_to_ESMFlocstream(ds_in)
+            self.grid_in, self.shape_in, self.input_dims = ds_to_ESMFlocstream(ds_in)
         else:
-            grid_in, shape_in, input_dims = ds_to_ESMFgrid(
+            self.grid_in, self.shape_in, self.input_dims = ds_to_ESMFgrid(
                 ds_in, need_bounds=need_bounds, periodic=periodic
             )
+
+        # Convert output grid
         if locstream_out:
-            grid_out, shape_out, _ = ds_to_ESMFlocstream(ds_out)
+            self.grid_out, self.shape_out, self.output_dims = ds_to_ESMFlocstream(ds_out)
         else:
-            grid_out, shape_out, _ = ds_to_ESMFgrid(ds_out, need_bounds=need_bounds)
+            self.grid_out, self.shape_out, self.output_dims = ds_to_ESMFgrid(
+                ds_out, need_bounds=need_bounds, periodic=periodic
+            )
 
-        # Create the BaseRegridder
-        super().__init__(grid_in, grid_out, method, input_dims=input_dims, **kwargs)
-
-        # record output grid and metadata
-        lon_out, lat_out = _get_lon_lat(ds_out)
-        if not isinstance(lon_out, DataArray):
-            if lon_out.ndim == 2:
-                dims = [('y', 'x'), ('y', 'x')]
-            elif self.sequence_out:
-                dims = [('locations',), ('locations',)]
-            else:
-                dims = [('lon',), ('lat',)]
-            lon_out = xr.DataArray(lon_out, dims=dims[0], name='lon', attrs=LON_CF_ATTRS)
-            lat_out = xr.DataArray(lat_out, dims=dims[1], name='lat', attrs=LAT_CF_ATTRS)
-
-        if lat_out.ndim == 2:
-            self.out_horiz_dims = lat_out.dims
-        elif self.sequence_out:
-            if lat_out.dims != lon_out.dims:
-                raise ValueError(
-                    'Regridder expects a locstream output, but the passed longitude '
-                    'and latitude are not specified along the same dimension. '
-                    f'(lon: {lon_out.dims}, lat: {lat_out.dims})'
-                )
-            self.out_horiz_dims = ('dummy',) + lat_out.dims
+        # Store output coordinate information for formatting output
+        self._lon_out, self._lat_out = _get_lon_lat(ds_out)
+        if hasattr(self._lon_out, 'name'):
+            self._lon_out_name = self._lon_out.name
         else:
-            self.out_horiz_dims = (lat_out.dims[0], lon_out.dims[0])
-
-        if isinstance(ds_out, Dataset):
-            self.out_coords = {
-                name: crd
-                for name, crd in ds_out.coords.items()
-                if set(self.out_horiz_dims).issuperset(crd.dims)
-            }
-            grid_mapping = {
-                var.attrs['grid_mapping']
-                for var in ds_out.data_vars.values()
-                if 'grid_mapping' in var.attrs
-            }
-            if grid_mapping:
-                self.out_coords.update({gm: ds_out[gm] for gm in grid_mapping if gm in ds_out})
+            self._lon_out_name = 'lon'
+        if hasattr(self._lat_out, 'name'):
+            self._lat_out_name = self._lat_out.name
         else:
-            self.out_coords = {lat_out.name: lat_out, lon_out.name: lon_out}
+            self._lat_out_name = 'lat'
+
+        # Initialize the BaseRegridder
+        super().__init__(
+            self.grid_in,
+            self.grid_out,
+            method,
+            input_dims=self.input_dims,
+            **kwargs
+        )
 
     def _format_xroutput(self, out, new_dims=None):
+        """Format the xarray output by renaming dimensions and adding coordinates."""
+        # Call parent method to add regridding metadata
+        out = super()._format_xroutput(out, new_dims)
+        
+        # Handle dimension renaming and coordinate addition
         if new_dims is not None:
-            # rename dimension name to match output grid
-            out = out.rename({nd: od for nd, od in zip(new_dims, self.out_horiz_dims)})
+            # Map from temporary dimension names back to original names
+            if hasattr(self, 'output_dims') and self.output_dims is not None:
+                if len(new_dims) == len(self.output_dims):
+                    rename_dict = dict(zip(new_dims, self.output_dims))
+                    out = out.rename(rename_dict)
+                    
+                    # Add coordinate values
+                    if hasattr(self, '_lon_out') and hasattr(self, '_lat_out'):
+                        if self._lon_out.ndim == 1 and self._lat_out.ndim == 1:
+                            out.coords[self._lon_out_name] = self._lon_out
+                            out.coords[self._lat_out_name] = self._lat_out
+                        else:
+                            # For 2D coordinates
+                            out.coords[self._lon_out_name] = (self.output_dims, self._lon_out)
+                            out.coords[self._lat_out_name] = (self.output_dims, self._lat_out)
+            
+            # Handle locstream case - remove dummy dimensions and rename
+            if 'dummy' in out.dims:
+                out = out.squeeze(dim='dummy', drop=True)
+            if 'dummy_new' in out.dims:
+                out = out.squeeze(dim='dummy_new', drop=True)
+            if 'locations' in out.dims and hasattr(self, 'output_dims') and self.output_dims:
+                out = out.rename({'locations': self.output_dims[0]})
 
-        out = out.assign_coords(**self.out_coords)
-        out.attrs['regrid_method'] = self.method
-
-        if self.sequence_out:
-            out = out.squeeze(dim='dummy')
+        # Set coordinate attributes
+        if self._lon_out_name in out.coords:
+            out.coords[self._lon_out_name].attrs.update(LON_CF_ATTRS)
+        if self._lat_out_name in out.coords:
+            out.coords[self._lat_out_name].attrs.update(LAT_CF_ATTRS)
 
         return out
 
