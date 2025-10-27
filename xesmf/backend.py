@@ -273,12 +273,12 @@ class Mesh(ESMF.Mesh):
             for coord in ring.coords[:-1] if ring.is_ccw else ring.coords[:0:-1]:
                 crd = np.asarray(coord, dtype=crd_dt)  # Cast so we can compare
                 node_index = np.where(node_coords == crd)[0]
-                if node_index.size == 0:  # New node
+                if node_index.size == 0:  # Node already exists
+                    element_conn[iconn] = node_index[0]
+                else:  # New node
                     node_coords[inode] = crd
                     element_conn[iconn] = inode
                     inode += 1
-                else:  # Node already exists
-                    element_conn[iconn] = node_index[0]
                 iconn += 1
         node_num = inode  # With duplicate nodes, inode < node_num
 
