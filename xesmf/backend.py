@@ -144,10 +144,6 @@ class Grid(ESMF.Grid):
 
         return grid
 
-    def get_shape(self, loc=ESMF.StaggerLoc.CENTER):
-        """Return shape of grid for specified StaggerLoc"""
-        return tuple(self.size[loc])
-
 
 class LocStream(ESMF.LocStream):
     @classmethod
