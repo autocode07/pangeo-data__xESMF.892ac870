@@ -6,7 +6,7 @@ import numpy as np
 
 
 def wave_smooth(lon, lat):
-    r"""
+    """
     Spherical harmonic with low frequency.
 
     Parameters
@@ -23,7 +23,7 @@ def wave_smooth(lon, lat):
     -------
     Equation from [1]_ [2]_:
 
-    .. math:: Y_2^2 = 2 + \cos^2(\\theta) \cos(2 \phi)
+    .. math:: Y_2^2 = 2 + \\cos^2(\\\\theta) \\cos(2 \\phi)
 
     References
     ----------
@@ -36,9 +36,14 @@ def wave_smooth(lon, lat):
        latitude–longitude and cubed-sphere grids. Monthly Weather Review,
        137(6), 1721-1741.
     """
-    # degree to radius, make a copy
-    lat = lat / 180.0 * np.pi
-    lon = lon / 180.0 * np.pi
-
-    f = 2 + np.cos(lat) ** 2 * np.cos(2 * lon)
+    # Convert degrees to radians
+    lon_rad = np.radians(lon)
+    lat_rad = np.radians(lat)
+    
+    # Convert latitude to colatitude (theta = 90° - lat)
+    theta = np.pi/2 - lat_rad
+    
+    # Compute the spherical harmonic Y_2^2 = 2 + cos²(θ) cos(2φ)
+    f = 2 + np.cos(theta)**2 * np.cos(2 * lon_rad)
+    
     return f
