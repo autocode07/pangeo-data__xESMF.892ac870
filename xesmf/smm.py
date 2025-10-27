@@ -67,37 +67,36 @@ def _parse_coords_and_values(indata, n_in, n_out):
     sparse.COO
       Sparse array in the COO format.
     """
-
-    if isinstance(indata, (str, Path, xr.Dataset)):
-        if not isinstance(indata, xr.Dataset):
-            if not Path(indata).exists():
-                raise IOError(f'Weights file not found on disk.\n{indata}')
-            ds_w = xr.open_dataset(indata)
-        else:
-            ds_w = indata
-
-        if not {'col', 'row', 'S'}.issubset(ds_w.variables):
-            raise ValueError(
-                'Weights dataset should have variables `col`, `row` and `S` storing the indices and '
-                'values of weights.'
-            )
-
-        col = ds_w['col'].values - 1  # Python starts with 0
-        row = ds_w['row'].values - 1
-        s = ds_w['S'].values
-
+    if isinstance(indata, (str, Path)):
+        # Load from netCDF file
+        ds = xr.open_dataset(indata)
+    elif isinstance(indata, xr.Dataset):
+        ds = indata
     elif isinstance(indata, dict):
-        if not {'col_src', 'row_dst', 'weights'}.issubset(indata.keys()):
-            raise ValueError(
-                'Weights dictionary should have keys `col_src`, `row_dst` and `weights` storing the '
-                'indices and values of weights.'
-            )
-        col = indata['col_src'] - 1
-        row = indata['row_dst'] - 1
-        s = indata['weights']
-
-    crds = np.stack([row, col])
-    return xr.DataArray(sps.COO(crds, s, (n_out, n_in)), dims=('out_dim', 'in_dim'), name='weights')
+        # Handle dictionary format (from ESMF.Regrid.get_weights_dict)
+        row_idx = indata['row'] - 1  # Convert from 1-based to 0-based indexing
+        col_idx = indata['col'] - 1  # Convert from 1-based to 0-based indexing
+        weights = indata['S']
+        
+        coords = np.stack([row_idx, col_idx])
+        sparse_matrix = sps.COO(coords, weights, shape=(n_out, n_in))
+        return xr.DataArray(sparse_matrix, dims=('out_dim', 'in_dim'), name='weights')
+    else:
+        raise ValueError(f"Unsupported input type: {type(indata)}")
+    
+    # Handle xarray Dataset format
+    if 'row' in ds and 'col' in ds and 'S' in ds:
+        # Standard ESMF weight file format
+        row_idx = ds['row'].values - 1  # Convert from 1-based to 0-based
+        col_idx = ds['col'].values - 1  # Convert from 1-based to 0-based
+        weights = ds['S'].values
+    else:
+        raise ValueError("Dataset does not contain expected weight variables (row, col, S)")
+    
+    coords = np.stack([row_idx, col_idx])
+    sparse_matrix = sps.COO(coords, weights, shape=(n_out, n_in))
+    
+    return xr.DataArray(sparse_matrix, dims=('out_dim', 'in_dim'), name='weights')
 
 
 def check_shapes(indata, weights, shape_in, shape_out):
