@@ -59,6 +59,42 @@ def warn_lat_range(lat):
 class Grid(ESMF.Grid):
     @classmethod
     def from_xarray(cls, lon, lat, periodic=False, mask=None):
+        lat_pointer = grid.get_coords(coord_dim=1, staggerloc=staggerloc)
+
+        if periodic:
+            num_peri_dims = 1
+        else:
+            num_peri_dims = None
+
+        # The grid object points to the underlying Fortran arrays in ESMF.
+        # To modify lat/lon coordinates, need to get pointers to them
+        lon_pointer = grid.get_coords(coord_dim=0, staggerloc=staggerloc)
+
+        # ESMPy documentation claims that if staggerloc and coord_sys are None,
+        # they will be set to default values (CENTER and SPH_DEG).
+        # However, they actually need to be set explicitly,
+        # otherwise grid._coord_sys and grid._staggerloc will still be None.
+        grid = cls(
+            np.array(lon.shape),
+            staggerloc=staggerloc,
+            coord_sys=ESMF.CoordSys.SPH_DEG,
+            num_peri_dims=num_peri_dims,
+        )
+
+        # Follows SCRIP convention where 1 is unmasked and 0 is masked.
+        # See https://github.com/NCPP/ocgis/blob/61d88c60e9070215f28c1317221c2e074f8fb145/src/ocgis/regrid/base.py#L391-L404
+        if mask is not None:
+            # remove fractional values
+            mask = np.where(mask == 0, 0, 1)
+            # convert array type to integer (ESMF compat)
+            grid_mask = mask.astype(np.int32)
+            if not (grid_mask.shape == lon.shape):
+                raise ValueError(
+                    'mask must have the same shape as the latitude/longitude'
+                    'coordinates, got: mask.shape = %s, lon.shape = %s' % (mask.shape, lon.shape)
+                )
+            grid.add_item(ESMF.GridItem.MASK, staggerloc=ESMF.StaggerLoc.CENTER, from_file=False)
+            grid.mask[0][:] = grid_mask
         """
         Create an ESMF.Grid object, for constructing ESMF.Field and ESMF.Regrid.
 
@@ -88,61 +124,25 @@ class Grid(ESMF.Grid):
         grid : ESMF.Grid object
         """
 
+        staggerloc = ESMF.StaggerLoc.CENTER  # actually just integer 0
+        assert lon.shape == lat.shape, 'lon and lat must have same shape'
+        lat_pointer[...] = lat
+
         # ESMPy expects Fortran-ordered array.
         # Passing C-ordered array will slow down performance.
         for a in [lon, lat]:
             warn_f_contiguous(a)
 
-        warn_lat_range(lat)
+        # Use [...] to avoid overwritting the object. Only change array values.
+        lon_pointer[...] = lon
+
+        return grid
 
         # ESMF.Grid can actually take 3D array (lon, lat, radius),
         # but regridding only works for 2D array
         assert lon.ndim == 2, 'Input grid must be 2D array'
-        assert lon.shape == lat.shape, 'lon and lat must have same shape'
 
-        staggerloc = ESMF.StaggerLoc.CENTER  # actually just integer 0
-
-        if periodic:
-            num_peri_dims = 1
-        else:
-            num_peri_dims = None
-
-        # ESMPy documentation claims that if staggerloc and coord_sys are None,
-        # they will be set to default values (CENTER and SPH_DEG).
-        # However, they actually need to be set explicitly,
-        # otherwise grid._coord_sys and grid._staggerloc will still be None.
-        grid = cls(
-            np.array(lon.shape),
-            staggerloc=staggerloc,
-            coord_sys=ESMF.CoordSys.SPH_DEG,
-            num_peri_dims=num_peri_dims,
-        )
-
-        # The grid object points to the underlying Fortran arrays in ESMF.
-        # To modify lat/lon coordinates, need to get pointers to them
-        lon_pointer = grid.get_coords(coord_dim=0, staggerloc=staggerloc)
-        lat_pointer = grid.get_coords(coord_dim=1, staggerloc=staggerloc)
-
-        # Use [...] to avoid overwritting the object. Only change array values.
-        lon_pointer[...] = lon
-        lat_pointer[...] = lat
-
-        # Follows SCRIP convention where 1 is unmasked and 0 is masked.
-        # See https://github.com/NCPP/ocgis/blob/61d88c60e9070215f28c1317221c2e074f8fb145/src/ocgis/regrid/base.py#L391-L404
-        if mask is not None:
-            # remove fractional values
-            mask = np.where(mask == 0, 0, 1)
-            # convert array type to integer (ESMF compat)
-            grid_mask = mask.astype(np.int32)
-            if not (grid_mask.shape == lon.shape):
-                raise ValueError(
-                    'mask must have the same shape as the latitude/longitude'
-                    'coordinates, got: mask.shape = %s, lon.shape = %s' % (mask.shape, lon.shape)
-                )
-            grid.add_item(ESMF.GridItem.MASK, staggerloc=ESMF.StaggerLoc.CENTER, from_file=False)
-            grid.mask[0][:] = grid_mask
-
-        return grid
+        warn_lat_range(lat)
 
     def get_shape(self, loc=ESMF.StaggerLoc.CENTER):
         """Return shape of grid for specified StaggerLoc"""
