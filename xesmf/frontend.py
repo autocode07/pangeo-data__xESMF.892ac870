@@ -665,7 +665,7 @@ class BaseRegridder(object):
         return filename
 
 
-class Regridder(BaseRegridder):
+class Regridder():
     def __init__(
         self,
         ds_in,
