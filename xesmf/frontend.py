@@ -205,7 +205,7 @@ def polys_to_ESMFmesh(polys):
     return Mesh.from_polygons(ext), (1, len(ext))
 
 
-class BaseRegridder(object):
+class BaseRegridder():
     def __init__(
         self,
         grid_in,
